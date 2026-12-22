@@ -28,6 +28,7 @@ vec3 linear(vec2 uv, vec2 size) {
 
 in vec2 local;
 in vec4 flags;
+in vec3 panelOffset;
 
 out vec4 fragColor;
 
@@ -44,6 +45,11 @@ void main() {
         discard;
     }
     bool white = flags.r > 0.5;
+    bool contained = flags.b > 0.5;
+    vec3 core = vec3(0.0, white ? 1.0 : -1.0, 0.0);
+    vec3 offset = abs(core + panelOffset);
+    float edge = contained ? 1.0 - smoothstep(1.34, 1.49, max(offset.x, max(offset.y, offset.z))) : 1.0;
+    if (edge <= 0.0) discard;
     if (flags.g > 0.5) {
         // lowest detail: no copy of the frame to bend, only the rings over the scene
         float a = white ? pow(clamp(1.0 - (r - 1.0) / 0.8, 0.0, 1.0), 2.0) * 0.6
@@ -51,7 +57,7 @@ void main() {
         if (a < 0.004) {
             discard;
         }
-        fragColor = vec4(1.0, 1.0, 1.0, a);
+        fragColor = vec4(1.0, 1.0, 1.0, a * edge);
         return;
     }
     vec2 pxPerUnit = vec2(1.0 / length(vec2(dFdx(local.x), dFdy(local.x))),
@@ -59,6 +65,7 @@ void main() {
     float fade = 1.0 - smoothstep(EXTENT * 0.3, EXTENT, r);
     float scale = white ? mix(1.0 / ZOOM, 1.0, smoothstep(1.5, EXTENT, r))
                         : 1.0 - K / (r * r) * fade * fade;               // nothing left at the panel edge
+    if (contained) scale = mix(1.0, scale, 0.24 * (1.0 - smoothstep(1.6, 3.4, r)));
     vec2 size = vec2(textureSize(Sampler1, 0));
     vec2 plain = gl_FragCoord.xy / size;
     // drawn into a target of its own, which has no depth test: what is clearly nearer than the panel stays as it is (left clear).
@@ -66,7 +73,7 @@ void main() {
     float a = ProjMat[2][2], b = ProjMat[3][2];
     float panelDist = b / (gl_FragCoord.z * 2.0 - 1.0 + a);
     float behindHere = b / (texture(Sampler1, plain).r * 2.0 - 1.0 + a) - panelDist;
-    if (behindHere < -IN_FRONT) {
+    if (behindHere < (contained ? 0.0 : -IN_FRONT)) {
         discard;
     }
     vec2 uv = clamp((gl_FragCoord.xy + local * pxPerUnit * (scale - 1.0)) / size, vec2(0.0), vec2(1.0));
@@ -76,6 +83,13 @@ void main() {
     // fades the bending in, for both the pixel shown and the pixel it would be taken from.
     float behindThere = b / (texture(Sampler1, uv).r * 2.0 - 1.0 + a) - panelDist;
     float bend = smoothstep(BEHIND_MIN, BEHIND_FULL, min(behindHere, behindThere));
+    if (contained) {
+        // Never pull the window frame or another foreground object into the chamber.
+        bend = smoothstep(0.02, 0.7, min(behindHere, behindThere));
+        vec2 sampleUV = mix(plain, uv, bend);
+        float sampledDepth = b / (texture(Sampler1, sampleUV).r * 2.0 - 1.0 + a);
+        if (sampledDepth < panelDist) bend = 0.0;
+    }
     vec3 c = linear(mix(plain, uv, bend), size);
     if (!white) {
         c = mix(c, vec3(1.0), exp(-pow((r - 1.9) / 0.12, 2.0)) * 0.55);    // Einstein ring
@@ -83,5 +97,6 @@ void main() {
     } else {
         c = mix(c, vec3(1.0), pow(clamp(1.0 - (r - 1.0) / 0.8, 0.0, 1.0), 2.0) * 0.6);
     }
+    if (edge < 1.0) c = mix(texture(Sampler0, plain).rgb, c, edge);
     fragColor = vec4(c, 1.0);
 }

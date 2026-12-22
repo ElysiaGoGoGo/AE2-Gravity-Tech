@@ -1,0 +1,12 @@
+{
+  "parent": "ae2_gvt:block/twinstar_machine/bottom_trim",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "up": "ae2_gvt:block/twinstar_machine/gravity_casing_collar_21",
+    "down": "ae2_gvt:block/twinstar_machine/gravity_casing_collar_21",
+    "north": "ae2_gvt:block/twinstar_machine/gravity_casing_trim",
+    "south": "ae2_gvt:block/twinstar_machine/gravity_casing_trim",
+    "east": "ae2_gvt:block/twinstar_machine/gravity_casing_trim",
+    "west": "ae2_gvt:block/twinstar_machine/gravity_casing_trim"
+  }
+}

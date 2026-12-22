@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "ae2_gvt:block/twinstar_machine/paradox_ring"
+    },
+    "facing=east": {
+      "model": "ae2_gvt:block/twinstar_machine/paradox_ring",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "ae2_gvt:block/twinstar_machine/paradox_ring",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "ae2_gvt:block/twinstar_machine/paradox_ring",
+      "y": 270
+    }
+  }
+}

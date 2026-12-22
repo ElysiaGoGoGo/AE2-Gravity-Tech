@@ -1,51 +1,31 @@
 package com.lumina.ae2_gvt.blockentities;
 
-import java.math.BigInteger;
-import java.util.Comparator;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.api.upgrades.IUpgradeInventory;
-import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.core.definitions.AEItems;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.config.PowerUnit;
-import appeng.api.networking.GridHelper;
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
-import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
-import appeng.api.stacks.GenericStack;
-import appeng.blockentity.grid.AENetworkedBlockEntity;
-import appeng.helpers.externalstorage.GenericStackFluidStorage;
-import appeng.helpers.externalstorage.GenericStackItemStorage;
 import appeng.util.ConfigInventory;
 import appeng.util.inv.AppEngInternalInventory;
-import com.lumina.ae2_gvt.AE2GravityTech;
 import com.lumina.ae2_gvt.blocks.Blocks;
 import com.lumina.ae2_gvt.config.Config;
 import com.lumina.ae2_gvt.blocks.FusionController;
-import com.lumina.ae2_gvt.hub.HexagramHub;
-import com.lumina.ae2_gvt.hub.HubPortBlockEntity;
-import com.lumina.ae2_gvt.storage.BlackHoleCell;
 import com.lumina.ae2_gvt.recipes.FusionRecipe;
 import com.lumina.ae2_gvt.recipes.RecipeAmounts;
 import com.lumina.ae2_gvt.recipes.FusionPatternMatch;
@@ -72,8 +52,6 @@ import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -94,7 +72,7 @@ import org.jetbrains.annotations.Nullable;
  * controller asks whether it stands. {@link #chamber} is its low corner while formed (synced, so the
  * client draws the plasma at its centre).
  */
-public class FusionControllerBlockEntity extends AENetworkedBlockEntity implements InternalInventoryHost, IUpgradeableObject, ICraftingMachine {
+public class FusionControllerBlockEntity extends ChamberControllerBlockEntity implements InternalInventoryHost {
     /** Acceleration cards: each one more step of the reaction a tick. */
     public static final int MAX_SPEED_CARDS = 4;
     private final IUpgradeInventory upgrades = UpgradeInventories.forMachine(Blocks.FUSION_CONTROLLER.get(), MAX_SPEED_CARDS, this::saveChanges);
@@ -109,12 +87,8 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     /** FE held from the energy ports: a second of the cap, and never less than this. */
     private static final long MIN_FE_BUFFER = 1_000_000;
     private static final long FE_BUFFER_TICKS = 20;
-    /** The energy ports of formed chambers. */
-    private static final Map<GlobalPos, FusionControllerBlockEntity> ENERGY_PORTS = new ConcurrentHashMap<>();
     /** The temperature shown as the aim while no reaction is loaded: that of the coolest. */
     public static final int LOWEST_NEED = 15_000;
-    /** What one slot may hold: this many of anything (items, buckets …), as much as anyone would mark. */
-    private static final long SLOT_UNITS = 1L << 40;
     /** Fraction of the gap to the equilibrium closed per tick (heating / cooling rate). */
     private static final double RATE = 0.01;
 
@@ -138,22 +112,11 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     private long energyCap = 0;
     private @Nullable BlockPos chamber;
 
-    private final ConfigInventory inputs = ConfigInventory.storage(12).allowOverstacking(true)
-            .changeListener(this::onInputsChanged).build();
-    private final ConfigInventory outputs = ConfigInventory.storage(20).allowOverstacking(true).changeListener(this::saveChanges).build();
-    /** What each input slot is kept stocked with from the network. */
-    private final ConfigInventory marks = ConfigInventory.configStacks(inputs.size()).allowOverstacking(true).changeListener(this::saveChanges).build();
-    private final IItemHandler pipes = new PipeHandler(new GenericStackItemStorage(inputs), new GenericStackItemStorage(outputs));
-    private final IFluidHandler fluidPipes = new GenericStackFluidStorage(inputs);
-    /** A link to each hub port of the formed chamber. */
-    private final Map<BlockPos, IGridConnection> links = new HashMap<>();
-    private final IActionSource source = IActionSource.ofMachine(this);
     private long burning, giving;
     /** FE come in through the energy ports, burnt before the network's power. */
     private long storedFe;
     /** What a reaction gives back, kept for the energy ports to be drawn from; what does not fit goes to the network. */
     private long outFe;
-    private Set<BlockPos> energyPorts = Set.of();
     private final IEnergyStorage feInput = new IEnergyStorage() {
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
@@ -208,17 +171,11 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     private boolean free;
 
     public FusionControllerBlockEntity(BlockPos pos, BlockState state) {
-        super(BlockEntities.FUSION_CONTROLLER.get(), pos, state);
-        getMainNode().setExposedOnSides(EnumSet.noneOf(Direction.class));
-        getMainNode().setVisualRepresentation(Blocks.FUSION_CONTROLLER.get());
-        for (AEKeyType type : AEKeyTypes.getAll()) {
-            inputs.setCapacity(type, type.getAmountPerUnit() * SLOT_UNITS);
-            outputs.setCapacity(type, type.getAmountPerUnit() * OUTPUT_SLOT_UNITS);
-            marks.setCapacity(type, type.getAmountPerUnit() * SLOT_UNITS);
-        }
+        super(BlockEntities.FUSION_CONTROLLER.get(), pos, state, 20, OUTPUT_SLOT_UNITS);
     }
 
-    private void onInputsChanged() {
+    @Override
+    protected void onInputsChanged() {
         recheck = true;
         saveChanges();
     }
@@ -267,15 +224,9 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         return Math.max(MIN_FE_BUFFER, second);
     }
 
-    /** The controller of the chamber the energy port at pos is built into, or null. */
-    public static FusionControllerBlockEntity controllerOf(Level level, BlockPos pos) {
-        return ENERGY_PORTS.get(GlobalPos.of(level.dimension(), pos));
-    }
-
-    /** What FE cables on the energy port at pos reach; null when it is not part of a formed chamber. */
-    public static IEnergyStorage energyInput(Level level, BlockPos pos) {
-        FusionControllerBlockEntity controller = ENERGY_PORTS.get(GlobalPos.of(level.dimension(), pos));
-        return controller == null ? null : controller.feInput;
+    @Override
+    public IEnergyStorage energyPort() {
+        return feInput;
     }
 
     /** Burns FE from the energy ports, then the FE in the network's storage, then the network's power, up to the cap. */
@@ -504,18 +455,6 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         return low;
     }
 
-    private long intoNetwork(AEKey key, long amount, Actionable mode) {
-        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
-            return 0;
-        return getMainNode().getGrid().getStorageService().getInventory().insert(key, amount, mode, source);
-    }
-
-    private long fromNetwork(AEKey key, long amount) {
-        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
-            return 0;
-        return getMainNode().getGrid().getStorageService().getInventory().extract(key, amount, Actionable.MODULATE, source);
-    }
-
     /** The energy a reaction gives goes to the network's power first, then to the energy ports if the chamber has any, and what they cannot hold (all of it with no port) into the network's storage. */
     private void giveBack() {
         if (giving <= 0)
@@ -536,54 +475,13 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
             return;
         // with an energy port, its buffer first, for the cables that draw it; what it cannot hold (and all of it with no port) goes into the
         // network's storage, as FE the network holds
-        if (!energyPorts.isEmpty()) {
+        if (hasEnergyPorts()) {
             long kept = Math.min(left, Math.max(0, outCapacity() - outFe));
             outFe += kept;
             left -= kept;
         }
         if (left > 0)
             intoNetwork(com.lumina.ae2_gvt.storage.FeEnergy.key(), left, Actionable.MODULATE);
-    }
-
-    /** What the network had no room for goes in once it does. */
-    private void deliver() {
-        for (int i = 0; i < outputs.size(); i++) {
-            AEKey key = outputs.getKey(i);
-            if (key == null)
-                continue;
-            long inserted = intoNetwork(key, outputs.getAmount(i), Actionable.MODULATE);
-            if (inserted > 0)
-                outputs.extract(i, key, inserted, Actionable.MODULATE);
-        }
-    }
-
-    /** The marked slots: what isn't marked there, or is too much, goes back; what is short is fetched; as an ME interface does. */
-    private void stock() {
-        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
-            return;
-        var storage = getMainNode().getGrid().getStorageService().getInventory();
-        for (int i = 0; i < marks.size(); i++) {
-            GenericStack marked = marks.getStack(i);
-            if (marked == null)
-                continue;
-            AEKey mark = marked.what();
-            AEKey held = inputs.getKey(i);
-            if (held != null && !held.equals(mark)) {
-                long back = storage.insert(held, inputs.getAmount(i), Actionable.MODULATE, source);
-                inputs.extract(i, held, back, Actionable.MODULATE);
-                if (inputs.getKey(i) != null)
-                    continue;
-            }
-            long missing = marked.amount() - inputs.getAmount(i);
-            if (missing < 0) {
-                long back = storage.insert(mark, -missing, Actionable.MODULATE, source);
-                inputs.extract(i, mark, back, Actionable.MODULATE);
-            } else if (missing > 0) {
-                long got = storage.extract(mark, missing, Actionable.MODULATE, source);
-                if (got > 0)
-                    inputs.insert(i, mark, got, Actionable.MODULATE);
-            }
-        }
     }
 
     private boolean resultsFit(FusionRecipe r, long runs) {
@@ -635,8 +533,7 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     private void checkChamber(ServerLevel level, BlockPos pos, BlockState state) {
         Instance<BlockState> structure = Multiblocks.at(level, pos);
         boolean standing = structure != null && structure.isFormed();
-        linkPorts(level, standing ? structure.members(HexagramHub.PORT_KIND) : Set.of());
-        linkEnergyPorts(level, standing ? structure.members(FusionStructure.ENERGY_PORT_KIND) : Set.of());
+        updatePorts(level, structure);
         BlockPos found = null;
         if (standing) {
             int[] bounds = structure.placement().bounds();
@@ -660,128 +557,12 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         markForUpdate();
     }
 
-    private void linkEnergyPorts(Level level, Set<Long> members) {
-        Set<BlockPos> ports = new HashSet<>();
-        for (long p : members)
-            ports.add(BlockPos.of(p));
-        if (ports.equals(energyPorts))
-            return;
-        for (BlockPos p : energyPorts) {
-            if (!ports.contains(p)) {
-                ENERGY_PORTS.remove(GlobalPos.of(level.dimension(), p));
-                level.invalidateCapabilities(p);
-            }
-        }
-        for (BlockPos p : ports) {
-            if (!energyPorts.contains(p)) {
-                ENERGY_PORTS.put(GlobalPos.of(level.dimension(), p), this);
-                level.invalidateCapabilities(p);
-            }
-        }
-        energyPorts = ports;
-    }
-
-    /** A link to each port of the formed chamber, none otherwise; as the hub does it. */
-    private void linkPorts(Level level, Set<Long> members) {
-        Set<BlockPos> ports = new HashSet<>();
-        for (long p : members)
-            ports.add(BlockPos.of(p));
-        for (Iterator<Map.Entry<BlockPos, IGridConnection>> it = links.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<BlockPos, IGridConnection> e = it.next();
-            IGridConnection link = e.getValue();
-            boolean alive = link.a().getConnections().contains(link);
-            if (!ports.contains(e.getKey()) || !alive) {
-                if (alive)
-                    link.destroy();
-                if (level.getBlockEntity(e.getKey()) instanceof HubPortBlockEntity port)
-                    port.setMachine(null, false);
-                it.remove();
-            }
-        }
-        IGridNode own = getMainNode().getNode();
-        if (own == null)
-            return;
-        for (BlockPos p : ports) {
-            if (links.containsKey(p) || !level.isLoaded(p) || !(level.getBlockEntity(p) instanceof HubPortBlockEntity port))
-                continue;
-            IGridNode other = port.getMainNode().getNode();
-            if (other == null)
-                continue;
-            port.setMachine(this, false);
-            try {
-                links.put(p, GridHelper.createConnection(own, other));
-            } catch (RuntimeException e) {
-                // already joined (a cable between the same nodes): nothing to add
-                AE2GravityTech.LOGGER.debug("fusion controller at {}: no link to port {}: {}", worldPosition, p, e.getMessage());
-            }
-        }
-        // one port speaks for the chamber to the hub: one chamber, one machine
-        BlockPos speaker = links.keySet().stream().min(Comparator.comparingLong(BlockPos::asLong)).orElse(null);
-        for (BlockPos p : links.keySet())
-            if (level.getBlockEntity(p) instanceof HubPortBlockEntity port)
-                port.setMachine(this, p.equals(speaker));
-    }
-
-    @Override
-    public void setRemoved() {
-        if (level != null) {
-            for (BlockPos p : energyPorts)
-                ENERGY_PORTS.remove(GlobalPos.of(level.dimension(), p));
-            energyPorts = Set.of();
-        }
-        for (Map.Entry<BlockPos, IGridConnection> e : links.entrySet()) {
-            if (e.getValue().a().getConnections().contains(e.getValue()))
-                e.getValue().destroy();
-            if (level != null && level.getBlockEntity(e.getKey()) instanceof HubPortBlockEntity port)
-                port.setMachine(null, false);
-        }
-        links.clear();
-        super.setRemoved();
-    }
-
     /** Called when the controller block is removed: the frames of its chamber go back to unformed. */
     public static void unformOnRemoval(Level level, BlockPos pos) {
         BlockPos chamber = LAST_CHAMBER.remove(GlobalPos.of(level.dimension(), pos));
         if (chamber != null) {
             FusionStructure.setFormed(level, chamber, false);
         }
-    }
-
-    public void dropContents() {
-        if (!(level instanceof ServerLevel server))
-            return;
-        for (ItemStack stack : upgrades)
-            if (!stack.isEmpty())
-                Block.popResource(server, worldPosition, stack.copy());
-        upgrades.clear();
-
-        // Bound loose drops across both inventories. Keep each oversized stack together.
-        FusionDrops drops = new FusionDrops();
-        Map<AEKey, BigInteger> recovery = new java.util.LinkedHashMap<>();
-        for (ConfigInventory slots : new ConfigInventory[] {outputs, inputs}) {
-            for (int i = 0; i < slots.size(); i++) {
-                AEKey key = slots.getKey(i);
-                long amount = slots.getAmount(i);
-                if (key == null || amount <= 0)
-                    continue;
-                if (key instanceof AEItemKey item) {
-                    int size = item.toStack().getMaxStackSize();
-                    if (drops.reserve(amount, size)) {
-                        while (amount > 0) {
-                            int count = (int) Math.min(amount, size);
-                            Block.popResource(server, worldPosition, item.toStack(count));
-                            amount -= count;
-                        }
-                        continue;
-                    }
-                }
-                recovery.merge(key, BigInteger.valueOf(amount), BigInteger::add);
-            }
-        }
-        if (!recovery.isEmpty())
-            Block.popResource(server, worldPosition, BlackHoleCell.recover(server.getServer(), recovery));
-        inputs.clear();
-        outputs.clear();
     }
 
     @Override
@@ -836,50 +617,6 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
                 (long) temperature, energyCap, burning, giving, doing);
     }
 
-    public ConfigInventory getMarks() {
-        return marks;
-    }
-
-    /** How much of what is marked in {@code slot} it is kept at. */
-    public void setMarkAmount(int slot, long amount) {
-        GenericStack mark = slot >= 0 && slot < marks.size() ? marks.getStack(slot) : null;
-        if (mark != null && amount > 0)
-            marks.setStack(slot, new GenericStack(mark.what(), amount));
-    }
-
-    /** The return button: whatever the input slots hold goes back into the network, as far as it takes it. */
-    public void returnInputs() {
-        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
-            return;
-        var storage = getMainNode().getGrid().getStorageService().getInventory();
-        for (int i = 0; i < inputs.size(); i++) {
-            AEKey key = inputs.getKey(i);
-            if (key == null)
-                continue;
-            long back = storage.insert(key, inputs.getAmount(i), Actionable.MODULATE, IActionSource.ofMachine(this));
-            if (back > 0)
-                inputs.extract(i, key, back, Actionable.MODULATE);
-        }
-    }
-
-    public ConfigInventory getInputs() {
-        return inputs;
-    }
-
-    public ConfigInventory getOutputs() {
-        return outputs;
-    }
-
-    /** What item pipes see, and the hub through a port: the input slots, then the outputs (take out only). */
-    public IItemHandler getPipeHandler() {
-        return pipes;
-    }
-
-    /** What fluid pipes see: the input slots. */
-    public IFluidHandler getFluidHandler() {
-        return fluidPipes;
-    }
-
     public int progress() {
         return progress;
     }
@@ -902,22 +639,26 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         return getBlockState().getValue(FusionController.FORMED);
     }
 
-    /** Energy really burnt this tick. */
     /** FE waiting in the input buffer (from the energy ports). */
+    @Override
     public long storedFe() {
         return storedFe;
     }
 
     /** FE a reaction gave back, waiting for cables to draw it. */
+    @Override
     public long outFe() {
         return outFe;
     }
 
+    /** Energy really burnt this tick. */
+    @Override
     public long energyIn() {
         return burning;
     }
 
     /** Energy given back this tick, while a reaction runs. */
+    @Override
     public long energyOut() {
         return giving;
     }
@@ -1000,39 +741,6 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         }
         upgrades.readFromNBT(tag, "upgrades", registries);
         recheck = true;
-    }
-
-    /** The inputs as they are, then the outputs, refusing anything put in, which is how the hub tells outputs. */
-    private record PipeHandler(IItemHandler in, IItemHandler out) implements IItemHandler {
-        @Override
-        public int getSlots() {
-            return in.getSlots() + out.getSlots();
-        }
-
-        @Override
-        public ItemStack getStackInSlot(int slot) {
-            return slot < in.getSlots() ? in.getStackInSlot(slot) : out.getStackInSlot(slot - in.getSlots());
-        }
-
-        @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            return slot < in.getSlots() ? in.insertItem(slot, stack, simulate) : stack;
-        }
-
-        @Override
-        public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return slot < in.getSlots() ? ItemStack.EMPTY : out.extractItem(slot - in.getSlots(), amount, simulate);
-        }
-
-        @Override
-        public int getSlotLimit(int slot) {
-            return slot < in.getSlots() ? in.getSlotLimit(slot) : out.getSlotLimit(slot - in.getSlots());
-        }
-
-        @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return slot < in.getSlots() && in.isItemValid(slot, stack);
-        }
     }
 
     @Override

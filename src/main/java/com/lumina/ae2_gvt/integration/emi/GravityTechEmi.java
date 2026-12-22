@@ -3,6 +3,9 @@ package com.lumina.ae2_gvt.integration.emi;
 import java.util.List;
 
 import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEFluidKey;
+import com.lumina.ae2_gvt.twinstar_machine.TwinStarMachine;
 import com.lumina.ae2_gvt.AE2GravityTech;
 import com.lumina.ae2_gvt.blocks.Blocks;
 import com.lumina.ae2_gvt.client.FactoryRecipeLook;
@@ -29,7 +32,6 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.WidgetHolder;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -43,6 +45,7 @@ import net.neoforged.neoforge.common.crafting.SizedIngredient;
 public class GravityTechEmi implements EmiPlugin {
     private static final EmiRecipeCategory FACTORY = new EmiRecipeCategory(id("gravity_processing"), EmiStack.of(Blocks.GRAVITY_FACTORY.get()));
     private static final EmiRecipeCategory FUSION = new EmiRecipeCategory(id("fusion"), EmiStack.of(Blocks.FUSION_CONTROLLER.get()));
+    private static final EmiRecipeCategory POLAR = new EmiRecipeCategory(TwinStarMachine.ID, EmiStack.of(TwinStarMachine.CONTROLLER.get()));
     private static final EmiRecipeCategory WORLD = new EmiRecipeCategory(id("world_interaction"), EmiStack.of(GravityHole.BLACK_HOLE_ITEM.get()));
     private static final int SLOT = 18;
 
@@ -63,6 +66,8 @@ public class GravityTechEmi implements EmiPlugin {
         registry.removeEmiStacks(EmiStack.of(com.lumina.ae2_gvt.items.Items.DISPATCH_MARKER.get()));
         registry.addCategory(FACTORY);
         registry.addCategory(FUSION);
+        registry.addCategory(POLAR);
+        registry.addWorkstation(POLAR, EmiStack.of(TwinStarMachine.CONTROLLER.get()));
         registry.addCategory(WORLD);
         registry.addRecipeDecorator(GravityTechEmi::decorate);
         WorldInteraction.all(registry.getRecipeManager()).forEach(w -> registry.addRecipe(new World(w)));
@@ -90,6 +95,15 @@ public class GravityTechEmi implements EmiPlugin {
                         .map(s -> EmiStack.of(s.getFluid(), fluid.amount())).toList(), fluid.amount()));
             registry.addRecipe(new FactoryRecipe(r.id(), v, in));
         }
+        for (var holder : registry.getRecipeManager().getAllRecipesFor(TwinStarMachine.RECIPE.get())) {
+            var recipe = holder.value();
+            List<EmiIngredient> in = new java.util.ArrayList<>(ingredients(recipe.ingredients()));
+            for (var key : recipe.keys()) in.add(polarStack(key, converted));
+            var out = recipe.results().stream().map(key -> polarStack(key, converted)).toList();
+            int rows = Math.ceilDiv(Math.max(in.size(), out.size()), 3);
+            registry.addRecipe(new Recipe(POLAR, holder.id(), 3, rows, in, out, List.of(Component.translatable(
+                    "gui.ae2_gvt.polar.recipe", RecipeNumbers.compact(recipe.energy()), recipe.time()))));
+        }
         for (RecipeHolder<FusionRecipe> r : registry.getRecipeManager().getAllRecipesFor(Recipes.FUSION.get())) {
             FusionRecipe v = r.value();
             List<EmiIngredient> in = new java.util.ArrayList<>(ingredients(v.ingredients()));
@@ -98,9 +112,19 @@ public class GravityTechEmi implements EmiPlugin {
                 // the key itself, drawn as AE2 draws it (as lightning is): [+] then writes the graviton, not a stand-in item
                 in.add(new KeyEmiStack(key.what(), key.amount()));
             }
-            registry.addRecipe(new Recipe(FUSION, r.id(), 3, in, v.results(), List.of(Component.translatable("gui.ae2_gvt.fusion.jei.info",
+            registry.addRecipe(new Recipe(FUSION, r.id(), 3, 3, in, v.results().stream().map(s -> EmiStack.of(s, s.getCount())).toList(), List.of(Component.translatable("gui.ae2_gvt.fusion.jei.info",
                     RecipeNumbers.compact(v.temperature()), String.format("%.1f", v.time() / 20.0), String.format("%.1f", v.power())))).withTips(tips));
         }
+    }
+
+    private static EmiStack polarStack(GenericStack stack, java.util.Set<Class<?>> converted) {
+        if (stack.what() instanceof AEItemKey item) return EmiStack.of(item.toStack(), stack.amount());
+        if (stack.what() instanceof AEFluidKey fluid) return EmiStack.of(fluid.getFluid(), fluid.toStack(1).getComponentsPatch(), stack.amount());
+        Class<?> type = stack.what().getClass();
+        if (!(stack.what() instanceof com.lumina.ae2_gvt.graviton.GravitonKey)
+                && !type.getName().equals("com.moakiee.ae2lt.me.key.LightningKey") && converted.add(type))
+            appeng.api.integrations.emi.EmiStackConverters.register(new KeyConverter(type));
+        return new KeyEmiStack(stack.what(), stack.amount());
     }
 
     private static List<EmiIngredient> ingredients(List<SizedIngredient> sized) {
@@ -113,13 +137,13 @@ public class GravityTechEmi implements EmiPlugin {
         private final List<Component> lines;
         private final java.util.Map<Integer, Component> tips = new java.util.HashMap<>();
 
-        Recipe(EmiRecipeCategory category, ResourceLocation id, int columns, List<EmiIngredient> in, List<ItemStack> results, List<Component> lines) {
-            super(category, id, columns * SLOT + 30 + RESULT_COLUMNS * SLOT, 3 * SLOT + lines.size() * 10 + 2);
+        Recipe(EmiRecipeCategory category, ResourceLocation id, int columns, int rows, List<EmiIngredient> in, List<EmiStack> results, List<Component> lines) {
+            super(category, id, columns * SLOT + 30 + RESULT_COLUMNS * SLOT, rows * SLOT + lines.size() * 10 + 2);
             this.columns = columns;
-            this.rows = 3;
+            this.rows = rows;
             this.lines = lines;
             inputs.addAll(in);
-            results.forEach(s -> outputs.add(EmiStack.of(s, s.getCount())));
+            outputs.addAll(results);
         }
 
         /** What the slots of some inputs say besides what they hold (by input index). */
@@ -130,15 +154,18 @@ public class GravityTechEmi implements EmiPlugin {
 
         @Override
         public void addWidgets(WidgetHolder widgets) {
+            int inX = getCategory() == POLAR ? Math.max(0, columns - inputs.size()) * SLOT : 0;
+            int inY = getCategory() == POLAR ? (rows - Math.ceilDiv(inputs.size(), columns)) * SLOT / 2 : 0;
+            int outY = getCategory() == POLAR ? (rows - Math.ceilDiv(outputs.size(), RESULT_COLUMNS)) * SLOT / 2 : 0;
             for (int i = 0; i < inputs.size(); i++) {
-                var slot = widgets.add(new CountedEmiSlot(inputs.get(i), (i % columns) * SLOT, (i / columns) * SLOT));
+                var slot = widgets.add(new CountedEmiSlot(inputs.get(i), inX + (i % columns) * SLOT, inY + (i / columns) * SLOT));
                 if (tips.containsKey(i))
                     slot.appendTooltip(tips.get(i));
             }
             int arrow = columns * SLOT + 3;
             widgets.addTexture(EmiTexture.EMPTY_ARROW, arrow, (rows * SLOT - 17) / 2);
             for (int i = 0; i < outputs.size(); i++)
-                widgets.add(new CountedEmiSlot(outputs.get(i), arrow + 27 + (i % RESULT_COLUMNS) * SLOT, (i / RESULT_COLUMNS) * SLOT)).recipeContext(this);
+                widgets.add(new CountedEmiSlot(outputs.get(i), arrow + 27 + (i % RESULT_COLUMNS) * SLOT, outY + (i / RESULT_COLUMNS) * SLOT)).recipeContext(this);
             for (int i = 0; i < lines.size(); i++) {
                 Component line = lines.get(i);
                 widgets.addDrawable(0, rows * SLOT + 2 + i * 10, getDisplayWidth(), 10,

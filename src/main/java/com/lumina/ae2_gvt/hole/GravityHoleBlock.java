@@ -3,6 +3,7 @@ package com.lumina.ae2_gvt.hole;
 import appeng.decorative.solid.BuddingCertusQuartzBlock;
 import com.lumina.ae2_gvt.AE2GravityTech;
 import com.lumina.ae2_gvt.CrystalLine;
+import com.lumina.ae2_gvt.twinstar_machine.structure.TwinStarStructure;
 
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
@@ -118,6 +119,7 @@ public class GravityHoleBlock extends Block implements EntityBlock {
 
     @Override
     protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (TwinStarStructure.containsHole(level, pos)) return;
         if (random.nextInt(5) != 0 || !(level.getBlockEntity(pos) instanceof GravityHoleBlockEntity hole) || hole.nutrients() <= 0)
             return;
         Direction direction = Util.getRandom(DIRECTIONS, random);

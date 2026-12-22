@@ -1,0 +1,12 @@
+{
+  "parent": "ae2_gvt:block/twinstar_machine/upper_deflector",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/antigravity_deflector",
+    "north": "ae2_gvt:block/twinstar_machine/antigravity_deflector",
+    "south": "ae2_gvt:block/twinstar_machine/antigravity_deflector",
+    "east": "ae2_gvt:block/twinstar_machine/antigravity_casing",
+    "west": "ae2_gvt:block/twinstar_machine/antigravity_casing",
+    "up": "ae2_gvt:block/twinstar_machine/antigravity_casing",
+    "down": "ae2_gvt:block/twinstar_machine/antigravity_casing"
+  }
+}

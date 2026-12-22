@@ -134,7 +134,7 @@ public final class BlockEntities {
         event.registerBlockEntity(AECapabilities.GENERIC_INTERNAL_INV, FUSION_CONTROLLER.get(), (be, ctx) -> be.getInputs());
         // FE cables on an energy port feed the controller of the chamber it is built into
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, ENERGY_PORT.get(),
-                (be, ctx) -> FusionControllerBlockEntity.energyInput(be.getLevel(), be.getBlockPos()));
+                (be, ctx) -> be.controller() == null ? null : be.controller().energyPort());
         // generators: on the ME network; the crystal one takes dust from hoppers
         for (var type : java.util.List.of(CRYSTAL_GENERATOR, GRAVITON_GENERATOR, ACCRETION_GENERATOR))
             event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, type.get(), (be, ctx) -> be);

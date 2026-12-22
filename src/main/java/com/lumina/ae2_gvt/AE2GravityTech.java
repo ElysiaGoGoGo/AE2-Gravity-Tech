@@ -11,6 +11,7 @@ import com.lumina.ae2_gvt.items.armor.AntigravityArmor;
 import com.lumina.ae2_gvt.items.armor.ArmorModules;
 import com.lumina.ae2_gvt.menus.Menus;
 import com.lumina.ae2_gvt.payload.OpenArmorModulesPayload;
+import com.lumina.ae2_gvt.twinstar_machine.TwinStarMachine;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -80,6 +81,7 @@ public class AE2GravityTech {
                 com.lumina.ae2_gvt.hub.HubUnits.all().forEach(item -> output.accept(item.get()));
                 com.lumina.ae2_gvt.hub.HubStructureBlocks.all().forEach(item -> output.accept(item.get()));
                 com.lumina.ae2_gvt.elevator.SpaceElevator.items().forEach(item -> output.accept(item.get()));
+                TwinStarMachine.PARTS.forEach(part -> output.accept(part.get()));
                 output.accept(com.lumina.ae2_gvt.terminal.TwinStarTerminal.ITEM.get());
                 output.accept(com.lumina.ae2_gvt.terminal.TwinStarTerminal.WIRELESS_ITEM.get());
                 output.accept(Items.MACHINE_ACCESS_INTERFACE);
@@ -114,6 +116,7 @@ public class AE2GravityTech {
             }).build());
 
     public AE2GravityTech(IEventBus modEventBus, ModContainer modContainer) {
+        TwinStarMachine.register(modEventBus);
         BLOCKS.register(modEventBus);
         Blocks.register(modEventBus);
 

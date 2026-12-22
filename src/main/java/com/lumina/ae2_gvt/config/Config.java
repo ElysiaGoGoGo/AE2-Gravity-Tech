@@ -31,6 +31,8 @@ public class Config {
     public static final ModConfigSpec.IntValue PICK_CRAFT_AMOUNT;
     public static final ModConfigSpec.BooleanValue ARMOR_LINK_RANGE, CPU_PERF_PANEL, REAL_CRAFTING;
     public static final ModConfigSpec.LongValue FUSION_OUTPUT_BUFFER;
+    public static final ModConfigSpec.IntValue POLAR_PARALLEL;
+    public static final ModConfigSpec.LongValue POLAR_BUFFER;
     public static final ModConfigSpec.IntValue GUI_POLL_TICKS, TOOL_DELAY_TICKS, LINK_ALL_RADIUS, LINK_ALL_MAX, FORCED_IDLE_MINUTES, FORCED_MAX_JOBS;
 
     static {
@@ -76,6 +78,13 @@ public class Config {
         FUSION_OUTPUT_BUFFER = BUILDER.comment("How much of the energy a reaction gives back the energy ports hold for cables to draw (FE);",
                 "what does not fit goes to the ME network")
                 .defineInRange("outputBuffer", 1_000_000_000_000L, 0L, Long.MAX_VALUE);
+        BUILDER.pop();
+
+        BUILDER.comment("Twin-star chamber").push("twinstar_machine");
+        POLAR_PARALLEL = BUILDER.comment("Maximum simultaneous operations in a new batch")
+                .defineInRange("parallel", 256, 1, 1_048_576);
+        POLAR_BUFFER = BUILDER.comment("Maximum capacity of the external FE input buffer")
+                .defineInRange("energyBuffer", 1_000_000_000_000L, 1L, Long.MAX_VALUE);
         BUILDER.pop();
 
         BUILDER.comment("Antigravity armor").push("armor");

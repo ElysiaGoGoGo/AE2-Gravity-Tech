@@ -3,6 +3,7 @@
 // Hole lens panel (see HoleRenderTypes / HoleRenderer). ENTITY format:
 //   UV0      = position on the panel, in hole radii (camera-facing, so x right / y up on screen)
 //   Color.r  = 1 for a white hole
+//   Color.b  = 1 for a contained hole
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
@@ -16,9 +17,12 @@ in vec3 Normal;
 
 out vec2 local;
 out vec4 flags;
+out vec3 panelOffset;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     local = UV0;
     flags = Color;
+    // Convert the camera-facing panel back to world axes, in blocks from the hole centre.
+    panelOffset = transpose(mat3(ModelViewMat)) * vec3(UV0 * 0.35, 0.0);
 }

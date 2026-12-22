@@ -1,0 +1,37 @@
+{
+  "variants": {
+    "formed=false": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing"
+    },
+    "formed=true,tile=0": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing"
+    },
+    "formed=true,tile=1": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_1"
+    },
+    "formed=true,tile=2": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_2"
+    },
+    "formed=true,tile=3": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_3"
+    },
+    "formed=true,tile=4": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_4"
+    },
+    "formed=true,tile=5": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_5"
+    },
+    "formed=true,tile=6": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_6"
+    },
+    "formed=true,tile=7": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_7"
+    },
+    "formed=true,tile=8": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_8"
+    },
+    "formed=true,tile=9": {
+      "model": "ae2_gvt:block/twinstar_machine/gravity_casing_9"
+    }
+  }
+}

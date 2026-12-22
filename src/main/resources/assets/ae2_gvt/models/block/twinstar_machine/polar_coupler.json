@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/polar_coupler",
+    "north": "ae2_gvt:block/twinstar_machine/polar_coupler",
+    "south": "ae2_gvt:block/twinstar_machine/paradox_ring_inner",
+    "east": "ae2_gvt:block/twinstar_machine/paradox_ring",
+    "west": "ae2_gvt:block/twinstar_machine/paradox_ring",
+    "up": "ae2_gvt:block/twinstar_machine/paradox_ring",
+    "down": "ae2_gvt:block/twinstar_machine/paradox_ring"
+  }
+}

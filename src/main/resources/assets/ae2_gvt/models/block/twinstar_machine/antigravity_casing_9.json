@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/antigravity_casing",
+    "up": "ae2_gvt:block/twinstar_machine/antigravity_casing_collar_22",
+    "down": "ae2_gvt:block/twinstar_machine/antigravity_casing_collar_20",
+    "north": "ae2_gvt:block/twinstar_machine/antigravity_casing_trim",
+    "south": "ae2_gvt:block/twinstar_machine/antigravity_casing_trim",
+    "east": "ae2_gvt:block/twinstar_machine/antigravity_casing_trim",
+    "west": "ae2_gvt:block/twinstar_machine/antigravity_casing_trim"
+  }
+}

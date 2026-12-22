@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "ae2_gvt:block/twinstar_machine/polar_coupler"
+    },
+    "facing=east": {
+      "model": "ae2_gvt:block/twinstar_machine/polar_coupler",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "ae2_gvt:block/twinstar_machine/polar_coupler",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "ae2_gvt:block/twinstar_machine/polar_coupler",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "includes": [
+    "common/common.json",
+    "common/player_inventory.json",
+    "common/toolbox.json"
+  ],
+  "background": {
+    "texture": "ae2_gvt:textures/gui/polar_controller.png",
+    "srcRect": [
+      0,
+      0,
+      232,
+      216
+    ]
+  },
+  "slots": {
+    "POLAR_MARK_ROW_0": {
+      "left": 8,
+      "top": 47,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_MARK_ROW_1": {
+      "left": 8,
+      "top": 65,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_MARK_ROW_2": {
+      "left": 8,
+      "top": 83,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_MARK_ROW_3": {
+      "left": 8,
+      "top": 101,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_INPUT_ROW_0": {
+      "left": 66,
+      "top": 47,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_INPUT_ROW_1": {
+      "left": 66,
+      "top": 65,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_INPUT_ROW_2": {
+      "left": 66,
+      "top": 83,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_INPUT_ROW_3": {
+      "left": 66,
+      "top": 101,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_OUTPUT_ROW_0": {
+      "left": 172,
+      "top": 47,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_OUTPUT_ROW_1": {
+      "left": 172,
+      "top": 65,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_OUTPUT_ROW_2": {
+      "left": 172,
+      "top": 83,
+      "grid": "HORIZONTAL"
+    },
+    "POLAR_OUTPUT_ROW_3": {
+      "left": 172,
+      "top": 101,
+      "grid": "HORIZONTAL"
+    },
+    "PLAYER_INVENTORY": {
+      "left": 35,
+      "bottom": 84,
+      "grid": "BREAK_AFTER_9COLS"
+    },
+    "PLAYER_HOTBAR": {
+      "left": 35,
+      "bottom": 26,
+      "grid": "HORIZONTAL"
+    }
+  },
+  "text": {
+    "player_inventory_title": {
+      "text": {
+        "translate": "container.inventory"
+      },
+      "position": {
+        "left": 35,
+        "bottom": 95
+      }
+    }
+  }
+}

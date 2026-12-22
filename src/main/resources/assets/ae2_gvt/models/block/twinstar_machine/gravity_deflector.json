@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/gravity_deflector",
+    "north": "ae2_gvt:block/twinstar_machine/gravity_deflector",
+    "south": "ae2_gvt:block/twinstar_machine/gravity_deflector",
+    "east": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "west": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "up": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "down": "ae2_gvt:block/twinstar_machine/gravity_casing"
+  }
+}

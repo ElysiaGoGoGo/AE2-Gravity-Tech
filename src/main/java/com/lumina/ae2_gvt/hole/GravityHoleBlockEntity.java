@@ -8,6 +8,8 @@ import java.util.WeakHashMap;
 import com.lumina.ae2_gvt.AE2GravityTech;
 import com.lumina.ae2_gvt.recipes.HoleConversionRecipe;
 import com.lumina.ae2_gvt.recipes.Recipes;
+import com.lumina.ae2_gvt.twinstar_machine.structure.TwinStarStructure;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -63,6 +65,7 @@ public class GravityHoleBlockEntity extends BlockEntity {
 
     void serverTick() {
         BlockPos p = getBlockPos();
+        if (level instanceof ServerLevel server && TwinStarStructure.containsHole(server, p)) return;
         AABB hole = new AABB(p.getX() + 0.5 - TOUCH, p.getY() + 0.5 - TOUCH, p.getZ() + 0.5 - TOUCH,
                 p.getX() + 0.5 + TOUCH, p.getY() + 0.5 + TOUCH, p.getZ() + 0.5 + TOUCH);
         boolean ate = false;

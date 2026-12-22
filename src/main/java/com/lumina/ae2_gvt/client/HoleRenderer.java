@@ -8,6 +8,7 @@ import org.joml.Vector3f;
 
 import com.lumina.ae2_gvt.hole.GravityHole;
 import com.lumina.ae2_gvt.hole.GravityHoleBlockEntity;
+import com.lumina.lmb.client.ClientStructures;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
@@ -105,6 +106,9 @@ public final class HoleRenderer {
         float r = GravityHole.RADIUS;
         for (GravityHoleBlockEntity hole : holes) {
             Vec3 at = centre(hole).subtract(cam);
+            var look = ClientStructures.lookAt(hole.getBlockPos(), hole.getBlockState());
+            boolean contained = look != null && look.isAir();
+            float extent = contained ? 3.4f : LENS;
             boolean bends = at.length() < LENS_RANGES[detail];
             Vector3f c = new Vector3f((float) at.x, (float) at.y, (float) at.z);
             int white = hole.isWhite() ? 255 : 0;
@@ -113,7 +117,7 @@ public final class HoleRenderer {
             // the screen the panel covers, reading the frame where it stands, and laid over the frame (if the frame cannot be read
             // - another mod's framebuffer - the lens is left out)
             int[] size = LensPass.viewport();
-            if (!bends || LensPass.begin(mc.getMainRenderTarget(), LevelPass.screenRect(c, right, up, LENS * r, size[0], size[1]))) {
+            if (!bends || LensPass.begin(mc.getMainRenderTarget(), LevelPass.screenRect(c, right, up, extent * r, size[0], size[1]))) {
                 RenderType lensType = bends ? HoleRenderTypes.LENS : HoleRenderTypes.LENS_FLAT;
                 VertexConsumer lens = buffers.getBuffer(lensType);
                 // the flat panel is depth-tested by the hardware: bring it a little nearer (same size on screen), so a floor just under the
@@ -121,10 +125,13 @@ public final class HoleRenderer {
                 double dist = c.length();
                 float toward = dist > 3 ? (float) ((dist - FLAT_FORWARD) / dist) : 1f;
                 for (int[] k : new int[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
-                    Vector3f p = new Vector3f(c).add(new Vector3f(right).mul(k[0] * LENS * r)).add(new Vector3f(up).mul(k[1] * LENS * r));
-                    if (!bends)
+                    Vector3f p = new Vector3f(c).add(new Vector3f(right).mul(k[0] * extent * r)).add(new Vector3f(up).mul(k[1] * extent * r));
+                    if (!bends && !contained)
                         p.mul(toward);
-                    vertex(lens, pose, p, k[0] * LENS, k[1] * LENS, white, bends ? 0 : 255, 0, 0, 1);
+                    lens.addVertex(pose, p.x, p.y, p.z)
+                            .setColor(white, bends ? 0 : 255, contained ? 255 : 0, 255)
+                            .setUv(k[0] * extent, k[1] * extent).setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, 1);
                 }
                 buffers.endBatch(lensType);
                 if (bends)
@@ -138,7 +145,7 @@ public final class HoleRenderer {
             buffers.endBatch(HoleRenderTypes.DISC);
 
             // the small ripple warps the frame with the hole in it (only at the highest detail, and near)
-            if (detail == 2 && at.length() < RIPPLE_RANGE)
+            if (!contained && detail == 2 && at.length() < RIPPLE_RANGE)
                 HoleRipples.ambient(buffers, cam, hole, now, right, up);
         }
         HoleRipples.bursts(buffers, cam, now);

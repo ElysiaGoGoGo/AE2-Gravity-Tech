@@ -34,10 +34,12 @@ public class GravityTechTooltips implements TooltipProvider {
             tag.putInt("burn", be.burnTicks());
         });
         registration.addBlockEntityData(PORT, EnergyPortBlockEntity.class, (player, be, tag) -> {
-            var controller = be.getLevel() == null ? null : FusionControllerBlockEntity.controllerOf(be.getLevel(), be.getBlockPos());
+            var controller = be.controller();
             if (controller != null) {
-                tag.putLong("out", controller.energyOut());
-                tag.putLong("stored_out", controller.outFe());
+                if (controller.energyPort().canExtract()) {
+                    tag.putLong("out", controller.energyOut());
+                    tag.putLong("stored_out", controller.outFe());
+                }
                 tag.putLong("in", controller.energyIn());
                 tag.putLong("stored", controller.storedFe());
             }
@@ -69,10 +71,11 @@ public class GravityTechTooltips implements TooltipProvider {
         });
         registration.addBlockEntityBody(EnergyPortBlockEntity.class, EnergyPortBlock.class, PORT, (be, context, tooltip) -> {
             var data = context.serverData();
-            if (!data.contains("out"))
+            if (!data.contains("in"))
                 return;
-            tooltip.addLine(Component.translatable("ae2_gvt.tooltip.fusion.out", String.format("%,d", data.getLong("out")),
-                    String.format("%,d", data.getLong("stored_out"))));
+            if (data.contains("out"))
+                tooltip.addLine(Component.translatable("ae2_gvt.tooltip.fusion.out", String.format("%,d", data.getLong("out")),
+                        String.format("%,d", data.getLong("stored_out"))));
             tooltip.addLine(Component.translatable("ae2_gvt.tooltip.fusion.in", String.format("%,d", data.getLong("in")),
                     String.format("%,d", data.getLong("stored"))));
         });

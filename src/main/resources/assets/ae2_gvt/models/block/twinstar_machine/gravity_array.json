@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/gravity_array",
+    "north": "ae2_gvt:block/twinstar_machine/gravity_array",
+    "south": "ae2_gvt:block/twinstar_machine/unit_back",
+    "east": "ae2_gvt:block/twinstar_machine/unit_back",
+    "west": "ae2_gvt:block/twinstar_machine/unit_back",
+    "up": "ae2_gvt:block/twinstar_machine/unit_back",
+    "down": "ae2_gvt:block/twinstar_machine/unit_back"
+  }
+}

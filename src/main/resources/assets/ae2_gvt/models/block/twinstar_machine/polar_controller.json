@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "ae2_gvt:block/twinstar_machine/polar_controller",
+    "north": "ae2_gvt:block/twinstar_machine/polar_controller",
+    "south": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "east": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "west": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "up": "ae2_gvt:block/twinstar_machine/gravity_casing",
+    "down": "ae2_gvt:block/twinstar_machine/gravity_casing"
+  }
+}
