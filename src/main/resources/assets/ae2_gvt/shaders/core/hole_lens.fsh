@@ -28,7 +28,7 @@ vec3 linear(vec2 uv, vec2 size) {
 
 in vec2 local;
 in vec4 flags;
-in vec3 panelOffset;
+in vec3 chamberOffset;
 
 out vec4 fragColor;
 
@@ -46,8 +46,7 @@ void main() {
     }
     bool white = flags.r > 0.5;
     bool contained = flags.b > 0.5;
-    vec3 core = vec3(0.0, white ? 1.0 : -1.0, 0.0);
-    vec3 offset = abs(core + panelOffset);
+    vec3 offset = abs(chamberOffset);
     float edge = contained ? 1.0 - smoothstep(1.34, 1.49, max(offset.x, max(offset.y, offset.z))) : 1.0;
     if (edge <= 0.0) discard;
     if (flags.g > 0.5) {

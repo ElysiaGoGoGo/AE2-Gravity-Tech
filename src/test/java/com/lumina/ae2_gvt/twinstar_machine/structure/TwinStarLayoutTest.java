@@ -17,7 +17,7 @@ class TwinStarLayoutTest {
                     char cell = TwinStarLayout.cell(x, y, z);
                     counts.merge(cell, 1, Integer::sum);
                     if (x > 0 && x < 4 && y > 0 && y < 4 && z > 0 && z < 4) {
-                        char expected = x == 2 && z == 2 && y != 2 ? (y == 1 ? 'h' : 'w') : '.';
+                        char expected = y == 2 && z == 2 && x != 2 ? (x == 1 ? 'h' : 'w') : '.';
                         assertEquals(expected, cell);
                     }
                 }

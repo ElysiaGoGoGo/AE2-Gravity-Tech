@@ -16,6 +16,7 @@ import appeng.core.definitions.AEItems;
 import com.lumina.ae2_gvt.blockentities.ChamberControllerBlockEntity;
 import com.lumina.ae2_gvt.storage.FeEnergy;
 import com.lumina.ae2_gvt.twinstar_machine.TwinStarMachine;
+import com.lumina.ae2_gvt.twinstar_machine.TwinStarOrbit;
 import com.lumina.ae2_gvt.twinstar_machine.block.PolarControllerBlock;
 import com.lumina.ae2_gvt.twinstar_machine.structure.TwinStarStructure;
 import com.lumina.lmb.api.Multiblocks;
@@ -44,6 +45,7 @@ public final class PolarControllerBlockEntity extends ChamberControllerBlockEnti
     public static final int PULSE_TICKS = 24, PREVIEW_TICKS = 200;
     // Block events are live only. Neither chunk data nor initial sync restarts an animation.
     private long formedAt = -1, previewAt = -1, processingAt;
+    private TwinStarOrbit orbit;
 
     public PolarControllerBlockEntity(BlockPos pos, BlockState state) {
         super(TwinStarMachine.CONTROLLER_ENTITY.get(), pos, state, 12, 16_384);
@@ -59,6 +61,29 @@ public final class PolarControllerBlockEntity extends ChamberControllerBlockEnti
 
     public boolean formed() {
         return getBlockState().getValue(PolarControllerBlock.FORMED);
+    }
+
+    public void clientTick() {
+        if (!formed()) {
+            orbit = null;
+            return;
+        }
+        long now = level.getGameTime();
+        boolean preview = previewAt >= 0 && now >= previewAt && now - previewAt < PREVIEW_TICKS;
+        orbit().tick(state == State.RUNNING || preview);
+    }
+
+    private TwinStarOrbit orbit() {
+        if (orbit == null) {
+            // Entering range of a machine already at speed should not replay its entire spin-up.
+            long elapsed = state == State.RUNNING ? level.getGameTime() - processingAt : 0;
+            orbit = new TwinStarOrbit(elapsed);
+        }
+        return orbit;
+    }
+
+    public TwinStarOrbit.Frame orbit(float partial) {
+        return orbit().sample(partial);
     }
 
     public void serverTick(ServerLevel level) {

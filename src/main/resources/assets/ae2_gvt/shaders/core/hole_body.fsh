@@ -84,7 +84,8 @@ void main() {
     }
     float rd = length(local);
     float ang = atan(local.y, local.x);
-    float spin = white ? -1.0 : 1.0;
+    // A contained disc already rotates with its integrated client-side phase.
+    float spin = flags.b > 0.5 ? 0.0 : (white ? -1.0 : 1.0);
     float swirl = 0.5 + 0.5 * sin(ang * 3.0 - rd * 2.2 + spin * t * 2.0);
     float fall = clamp((DISC_OUT - rd) / (DISC_OUT - DISC_IN), 0.0, 1.0);
     float inner = smoothstep(DISC_IN, DISC_IN + 0.15, rd);

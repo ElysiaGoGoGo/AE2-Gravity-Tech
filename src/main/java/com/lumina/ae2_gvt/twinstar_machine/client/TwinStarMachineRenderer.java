@@ -3,6 +3,7 @@ package com.lumina.ae2_gvt.twinstar_machine.client;
 import com.lumina.ae2_gvt.AE2GravityTech;
 import com.lumina.ae2_gvt.client.LateEffects;
 import com.lumina.ae2_gvt.hole.GravityHole;
+import com.lumina.ae2_gvt.hole.GravityHoleBlockEntity;
 import com.lumina.ae2_gvt.twinstar_machine.TwinStarMachine;
 import com.lumina.ae2_gvt.twinstar_machine.blockentity.PolarControllerBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,9 +15,12 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -36,6 +40,32 @@ public final class TwinStarMachineRenderer implements BlockEntityRenderer<PolarC
                 context -> LateEffects.wrap(new TwinStarMachineRenderer()));
     }
 
+    /** World position for drawing and centre-relative offset for clipping the lens to the cavity. */
+    public record Star(Vec3 position, Vec3 offset, float discRadius, float discTurn) {}
+
+    /** Seen through the front glass, the black hole sits on the left and the white on the right. */
+    private static Direction holeSide(Direction front, boolean white) {
+        return white ? front.getCounterClockWise() : front.getClockWise();
+    }
+
+    public static Star containedStar(Level level, GravityHoleBlockEntity hole, float partial) {
+        int sign = hole.isWhite() ? 1 : -1;
+        for (Direction front : Direction.Plane.HORIZONTAL) {
+            var center = hole.getBlockPos().relative(holeSide(front, hole.isWhite()), -1);
+            var pos = center.below(2).relative(front, 2);
+            if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof PolarControllerBlockEntity be)
+                    || !be.formed() || be.front() != front) continue;
+            var frame = be.orbit(partial);
+            // Match the renderer's Y rotation. Local +Z faces the window.
+            double x = frame.x() * front.getStepZ() + frame.z() * front.getStepX();
+            double z = frame.z() * front.getStepZ() - frame.x() * front.getStepX();
+            Vec3 offset = new Vec3(sign * x, sign * frame.y(), sign * z);
+            return new Star(Vec3.atCenterOf(center).add(offset), offset, frame.discRadius(), -sign * frame.discTurn());
+        }
+        // Wait for the controller chunk instead of projecting an unbounded lens at the real block.
+        return null;
+    }
+
     @Override
     public AABB getRenderBoundingBox(PolarControllerBlockEntity be) {
         return new AABB(be.center()).inflate(2.1);
@@ -47,24 +77,32 @@ public final class TwinStarMachineRenderer implements BlockEntityRenderer<PolarC
         var level = be.getLevel();
         var center = be.center();
         if (level == null || !level.hasChunkAt(center)) return;
-        boolean black = level.getBlockState(center.below()).is(GravityHole.BLACK_HOLE.get());
-        boolean white = level.getBlockState(center.above()).is(GravityHole.WHITE_HOLE.get());
+        var blackPos = center.relative(holeSide(be.front(), false));
+        var whitePos = center.relative(holeSide(be.front(), true));
+        if (!level.hasChunkAt(blackPos) || !level.hasChunkAt(whitePos)) return;
+        boolean black = level.getBlockState(blackPos).is(GravityHole.BLACK_HOLE.get());
+        boolean white = level.getBlockState(whitePos).is(GravityHole.WHITE_HOLE.get());
         boolean formed = be.formed() && black && white;
         if (!formed && black == white) return;
 
         double now = level.getGameTime() + partial;
         float forming = be.formationAge(now);
         float preview = be.previewAge(now);
-        boolean processing = formed && be.state() == PolarControllerBlockEntity.State.RUNNING;
         boolean running = formed && preview >= 0 && preview < PolarControllerBlockEntity.PREVIEW_TICKS;
+        var orbit = formed ? be.orbit(partial) : null;
+        float activity = formed ? orbit.activity() : 0;
         float age = running ? preview % 50 : forming;
         boolean pulse = formed && age >= 0 && age < PolarControllerBlockEntity.PULSE_TICKS;
-        float flash = pulse ? Mth.clamp(1 - Math.abs(age - 10) / 4, 0, 1) : 0;
+        float pulsePower = running ? activity : 1;
+        float flash = pulse ? pulsePower * Mth.clamp(1 - Math.abs(age - 10) / 4, 0, 1) : 0;
         float ramp = formed ? Mth.clamp(forming / 12, 0, 1) : 1;
-        float elapsed = running ? preview : forming;
-        int duration = running ? PolarControllerBlockEntity.PREVIEW_TICKS : PolarControllerBlockEntity.PULSE_TICKS;
-        float motion = processing ? 1 : formed ? Mth.clamp(Math.min(elapsed, duration - elapsed) / 4, 0, 1) : 0;
-        float intensity = (0.23f + (running ? 0.31f * motion : 0)) * ramp + 0.44f * flash;
+        float motion = activity;
+        float turn = formed ? orbit.capTurn() : 0;
+        if (!running && pulse) {
+            motion = Mth.clamp(Math.min(forming, PolarControllerBlockEntity.PULSE_TICKS - forming) / 4, 0, 1);
+            turn += Mth.PI * forming / PolarControllerBlockEntity.PULSE_TICKS;
+        }
+        float intensity = (0.23f + 0.31f * activity) * ramp + 0.44f * flash;
 
         pose.pushPose();
         pose.translate(center.getX() - be.getBlockPos().getX() + 0.5, 2.5,
@@ -92,8 +130,6 @@ public final class TwinStarMachineRenderer implements BlockEntityRenderer<PolarC
                 vertex(v, p, 0, y - 0.12f, 2.508f, 0xffaa22, 1, 1, 0);
             }
         }
-        // Two full turns per preview or half a turn on formation leave both highlights at their idle positions.
-        float turn = motion > 0 ? (running ? 4 : 1) * Mth.PI * elapsed / duration : 0;
         float wave = pulse ? Mth.clamp((age - 7) / 10, 0, 1) : 0;
         if (black && level.getBlockState(center.below(2)).is(TwinStarMachine.CAP.get()))
             cap(v, p, -1, GOLD, intensity, turn, motion, wave);
@@ -105,7 +141,7 @@ public final class TwinStarMachineRenderer implements BlockEntityRenderer<PolarC
             vertex(v, p, -1.48f, 1.48f, 2.498f, 0x68a0ef, 0.055f, 0, 1);
             vertex(v, p, 1.48f, 1.48f, 2.498f, 0x68a0ef, 0.055f, 1, 1);
             vertex(v, p, 1.48f, -1.48f, 2.498f, 0x68a0ef, 0.055f, 1, 0);
-            if (pulse) new TwinStarPulse(buffers, p).draw(age, flash, GOLD, ICE);
+            new TwinStarPulse(buffers, p).draw(orbit, now, pulse ? age : -1, pulsePower, flash, ramp, GOLD, ICE);
         }
         pose.popPose();
     }
@@ -142,7 +178,7 @@ public final class TwinStarMachineRenderer implements BlockEntityRenderer<PolarC
             }
         }
         if (wave > 0 && wave < 1) {
-            float alpha = Mth.sin(wave * Mth.PI);
+            float alpha = motion * Mth.sin(wave * Mth.PI);
             for (int k = 0; k < 8; k++) {
                 segment(v, p, y + sign * 0.024f, k * Mth.PI / 4, 0.46f + 0.84f * wave,
                         0.037f, 0, 1, color, alpha);

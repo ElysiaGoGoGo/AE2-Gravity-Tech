@@ -39,8 +39,10 @@ public final class PolarControllerBlock extends ChamberPanelBlock implements Ent
 
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (!(level instanceof ServerLevel server) || type != TwinStarMachine.CONTROLLER_ENTITY.get()) return null;
-        return (l, pos, s, be) -> ((PolarControllerBlockEntity) be).serverTick(server);
+        if (type != TwinStarMachine.CONTROLLER_ENTITY.get()) return null;
+        if (level instanceof ServerLevel server)
+            return (l, pos, s, be) -> ((PolarControllerBlockEntity) be).serverTick(server);
+        return (l, pos, s, be) -> ((PolarControllerBlockEntity) be).clientTick();
     }
 
     @Override

@@ -8,6 +8,8 @@ import org.joml.Vector3f;
 
 import com.lumina.ae2_gvt.hole.GravityHole;
 import com.lumina.ae2_gvt.hole.GravityHoleBlockEntity;
+import com.lumina.ae2_gvt.twinstar_machine.client.TwinStarMachineRenderer;
+import com.lumina.ae2_gvt.twinstar_machine.client.TwinStarMachineRenderer.Star;
 import com.lumina.lmb.client.ClientStructures;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -27,7 +29,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import com.lumina.ae2_gvt.AE2GravityTech;
 
 /**
- * Draws every black / white hole block near the camera (in the middle of its cell), after the world (translucent particles) so the
+ * Draws every black / white hole near the camera, after the world (translucent particles) so the
  * lensing has the finished scene to bend:
  * <ol>
  *   <li>copy the frame so far ({@link SceneSnapshot}) - again for every hole, far to near, so a
@@ -64,6 +66,9 @@ public final class HoleRenderer {
     private HoleRenderer() {
     }
 
+    /** One entry per real hole. Choose the visual position before sorting or copying the scene. */
+    private record RenderHole(GravityHoleBlockEntity source, Vec3 at, Star star) {}
+
     @SubscribeEvent
     static void afterParticles(RenderLevelStageEvent event) {
         if (LevelPass.isDue(event))
@@ -85,29 +90,39 @@ public final class HoleRenderer {
         DISC_SEGMENTS = DISC_STEPS[detail];
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
-        List<GravityHoleBlockEntity> holes = new ArrayList<>();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
+        List<RenderHole> holes = new ArrayList<>();
         for (GravityHoleBlockEntity hole : GravityHoleBlockEntity.CLIENT_HOLES) {
-            if (hole.getLevel() == mc.level && !hole.isRemoved() && centre(hole).distanceToSqr(cam) < range * range) {
-                holes.add(hole);
+            if (hole.getLevel() != mc.level || hole.isRemoved()) continue;
+            Vec3 at = Vec3.atCenterOf(hole.getBlockPos()).subtract(cam);
+            if (at.lengthSqr() >= (range + 2) * (range + 2)) continue;
+            var look = ClientStructures.lookAt(hole.getBlockPos(), hole.getBlockState());
+            Star star = null;
+            if (look != null && look.isAir()) {
+                star = TwinStarMachineRenderer.containedStar(mc.level, hole, partial);
+                if (star == null) continue;
+                at = star.position().subtract(cam);
             }
+            if (at.lengthSqr() < range * range) holes.add(new RenderHole(hole, at, star));
         }
         MultiBufferSource.BufferSource buffers = SceneSnapshot.BUFFERS;
-        double now = mc.level.getGameTime() + mc.getTimer().getGameTimeDeltaPartialTick(true);
+        double now = mc.level.getGameTime() + partial;
         if (holes.isEmpty()) {
             HoleRipples.bursts(buffers, cam, now);
             return;
         }
         // far to near, each bent from the frame as it is then: a nearer hole bends the farther ones (their discs, rings and
         // all) like the rest of the scene. Every hole in range is drawn: a hole costs by the screen area it covers.
-        holes.sort(java.util.Comparator.comparingDouble((GravityHoleBlockEntity h) -> centre(h).distanceToSqr(cam)).reversed());
+        holes.sort(java.util.Comparator.comparingDouble((RenderHole h) -> h.at().lengthSqr()).reversed());
         PoseStack.Pose pose = new PoseStack().last();
         Vector3f right = new Vector3f(camera.getLeftVector()).negate();
         Vector3f up = new Vector3f(camera.getUpVector());
         float r = GravityHole.RADIUS;
-        for (GravityHoleBlockEntity hole : holes) {
-            Vec3 at = centre(hole).subtract(cam);
-            var look = ClientStructures.lookAt(hole.getBlockPos(), hole.getBlockState());
-            boolean contained = look != null && look.isAir();
+        for (RenderHole render : holes) {
+            GravityHoleBlockEntity hole = render.source();
+            Vec3 at = render.at();
+            boolean contained = render.star() != null;
+            Vec3 offset = contained ? render.star().offset() : Vec3.ZERO;
             float extent = contained ? 3.4f : LENS;
             boolean bends = at.length() < LENS_RANGES[detail];
             Vector3f c = new Vector3f((float) at.x, (float) at.y, (float) at.z);
@@ -131,7 +146,8 @@ public final class HoleRenderer {
                     lens.addVertex(pose, p.x, p.y, p.z)
                             .setColor(white, bends ? 0 : 255, contained ? 255 : 0, 255)
                             .setUv(k[0] * extent, k[1] * extent).setOverlay(OverlayTexture.NO_OVERLAY)
-                            .setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, 1);
+                            .setLight(LightTexture.FULL_BRIGHT)
+                            .setNormal((float) offset.x, (float) offset.y, (float) offset.z);
                 }
                 buffers.endBatch(lensType);
                 if (bends)
@@ -141,7 +157,7 @@ public final class HoleRenderer {
             sphere(buffers.getBuffer(HoleRenderTypes.BODY), pose, c, r, white);
             buffers.endBatch(HoleRenderTypes.BODY);
 
-            disc(buffers.getBuffer(HoleRenderTypes.DISC), pose, c, r, white, tilt(hole));
+            disc(buffers.getBuffer(HoleRenderTypes.DISC), pose, c, r, white, tilt(hole), render.star());
             buffers.endBatch(HoleRenderTypes.DISC);
 
             // the small ripple warps the frame with the hole in it (only at the highest detail, and near)
@@ -175,11 +191,6 @@ public final class HoleRenderer {
                     (int) (white * 255) << 24 | 0xFFFFFF);
     }
 
-    /** The middle of the hole's block. */
-    private static Vec3 centre(GravityHoleBlockEntity hole) {
-        return net.minecraft.world.phys.Vec3.atCenterOf(hole.getBlockPos());
-    }
-
     /** Each hole's disc leans its own way (fixed by where it is). */
     private static Quaternionf tilt(GravityHoleBlockEntity hole) {
         int id = Math.floorMod(hole.getBlockPos().hashCode(), 100_000);
@@ -201,27 +212,32 @@ public final class HoleRenderer {
     private static void sphereVertex(VertexConsumer vc, PoseStack.Pose pose, Vector3f c, float r, int i, int j, int white) {
         double theta = Math.PI * i / LATS, phi = 2 * Math.PI * j / LONS;
         float x = (float) (Math.sin(theta) * Math.cos(phi)), y = (float) Math.cos(theta), z = (float) (Math.sin(theta) * Math.sin(phi));
-        vertex(vc, pose, new Vector3f(c).add(x * r, y * r, z * r), 0, 0, white, 0, x, y, z);
+        vertex(vc, pose, new Vector3f(c).add(x * r, y * r, z * r), 0, 0, white, 0, false, x, y, z);
     }
 
     /** Flat annulus in the hole's tilted plane; UV0 = position in that plane, in hole radii. */
-    private static void disc(VertexConsumer vc, PoseStack.Pose pose, Vector3f c, float r, int white, Quaternionf tilt) {
+    private static void disc(VertexConsumer vc, PoseStack.Pose pose, Vector3f c, float r, int white, Quaternionf tilt, Star star) {
+        // Keep the shader's full radial gradient even when the two annuli narrow at close approach.
+        float inner = star == null ? DISC_IN * r : r + 0.01f;
+        float outer = star == null ? DISC_OUT * r : star.discRadius();
+        if (star != null) tilt.rotateY(star.discTurn());
         Vector3f n = tilt.transform(new Vector3f(0, 1, 0));
         for (int s = 0; s < DISC_SEGMENTS; s++) {
             double a0 = 2 * Math.PI * s / DISC_SEGMENTS, a1 = 2 * Math.PI * (s + 1) / DISC_SEGMENTS;
             float[][] corners = {{DISC_IN, (float) a0}, {DISC_OUT, (float) a0}, {DISC_OUT, (float) a1}, {DISC_IN, (float) a1}};
             for (float[] k : corners) {
                 float u = (float) (k[0] * Math.cos(k[1])), v = (float) (k[0] * Math.sin(k[1]));
-                Vector3f p = tilt.transform(new Vector3f(u * r, 0, v * r)).add(c);
-                vertex(vc, pose, p, u, v, white, 255, n.x, n.y, n.z);
+                float scale = (k[0] == DISC_IN ? inner : outer) / k[0];
+                Vector3f p = tilt.transform(new Vector3f(u * scale, 0, v * scale)).add(c);
+                vertex(vc, pose, p, u, v, white, 255, star != null, n.x, n.y, n.z);
             }
         }
     }
 
     private static void vertex(VertexConsumer vc, PoseStack.Pose pose, Vector3f p, float u, float v, int white, int disc,
-                               float nx, float ny, float nz) {
+                               boolean contained, float nx, float ny, float nz) {
         vc.addVertex(pose, p.x, p.y, p.z)
-                .setColor(white, disc, 0, 255)
+                .setColor(white, disc, contained ? 255 : 0, 255)
                 .setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(LightTexture.FULL_BRIGHT)

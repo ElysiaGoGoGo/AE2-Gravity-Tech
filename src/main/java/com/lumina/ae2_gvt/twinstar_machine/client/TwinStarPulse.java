@@ -1,5 +1,6 @@
 package com.lumina.ae2_gvt.twinstar_machine.client;
 
+import com.lumina.ae2_gvt.twinstar_machine.TwinStarOrbit;
 import com.lumina.ae2_gvt.twinstar_machine.blockentity.PolarControllerBlockEntity;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,7 +12,7 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 
-/** One live pulse in chamber space. Add light behind the glass without writing into the holes' depth buffer. */
+/** Continuous coupling and live pulses in chamber space, without writing into the holes' depth buffer. */
 final class TwinStarPulse {
     private static final int VIOLET = 0xad76fd;
     private static final RenderType GLOW = RenderType.create("ae2_gvt_twinstar_pulse", DefaultVertexFormat.POSITION_COLOR,
@@ -31,14 +32,20 @@ final class TwinStarPulse {
         this.pose = pose;
     }
 
-    void draw(float age, float flash, int gold, int ice) {
+    void draw(TwinStarOrbit.Frame orbit, double now, float age, float pulsePower, float flash,
+              float ramp, int gold, int ice) {
+        float strength = 0.3f + 0.7f * orbit.activity();
         float remaining = PolarControllerBlockEntity.PULSE_TICKS - age;
-        float reach = Math.min(1, Math.min(age / 8, remaining / 12));
-        float power = Math.min(1, Math.min(age / 3, remaining / 9));
+        float pulse = age < 0 ? 0 : pulsePower * Math.min(1, Math.min(age / 3, remaining / 9));
+        float reach = age < 0 ? 0 : pulsePower * Math.min(1, Math.min(age / 8, remaining / 12));
+        float power = Mth.lerp(pulse, 0.75f * strength * ramp, 1);
+        float twist = (float) ((now * 0.22) % (2 * Math.PI));
         for (int sign = -1; sign <= 1; sign += 2) {
-            arc(sign, sign < 0 ? gold : ice, age, reach, power);
-            bridge(sign, age, power);
+            arc(orbit, sign, sign < 0 ? gold : ice, twist, 0.7f + 0.3f * reach, power);
+            if (pulse > 0) bridge(sign, age, pulse);
         }
+        glow(0, 0, 0, 0.22f, 0.22f, VIOLET, 0.55f * strength * ramp);
+        glow(0, 0, 0, 0.065f, 0.065f, 0xffedff, strength * ramp);
         if (flash > 0) {
             glow(0, 0, 0, 0.33f, 0.25f, VIOLET, 0.54f * flash);
             glow(0, 0, 0, 0.12f, 0.12f, 0xffedff, flash);
@@ -52,34 +59,53 @@ final class TwinStarPulse {
             for (int i = 0; i < 10; i++) {
                 float a = i * Mth.TWO_PI / 10 + 0.48f * t;
                 float x = r * Mth.cos(a), y = 0.45f * r * Mth.sin(a), z = 0.35f * r * Mth.cos(3 * a);
-                glow(x, y, z, 0.053f, 0.033f, 0xdecaff, 1 - t);
+                glow(x, y, z, 0.053f, 0.033f, 0xdecaff, (1 - t) * pulsePower);
             }
         }
     }
 
     /** The main strand and its thinner companion leave the rim together and meet again at the focus. */
-    private void arc(int sign, int color, float age, float reach, float power) {
-        float x = sign * 0.24f, y = sign * 0.86f, z = 0.38f;
-        float sx = x, sz = z;
+    private void arc(TwinStarOrbit.Frame orbit, int sign, int color, float phase, float reach, float power) {
+        // Use the horizontal radius even when one star passes directly behind the other.
+        // The two strands leave opposite rims above and below the orbital plane.
+        float x = sign * (float) orbit.x(), z = sign * (float) orbit.z();
+        float radius = Mth.sqrt(x * x + z * z);
+        float ux = x / radius, uz = z / radius;
+        float ax = x - 0.12f * ux + 0.17f * uz;
+        float ay = sign * 0.28f;
+        float az = z - 0.12f * uz - 0.17f * ux;
+        x = ax;
+        z = az;
+        float y = ay, sx = ax, sy = ay, sz = az;
         for (int i = 1; i <= 16; i++) {
             float t = reach * i / 16;
             float bend = Mth.sin(Mth.PI * t);
-            float nx = sign * (0.24f * (1 - t) + 0.12f * bend);
-            float ny = sign * 0.86f * (1 - t);
-            float nz = 0.38f * (1 - t * t);
-            float twist = 5 * t - age * 0.22f;
-            float nsx = nx + sign * 0.14f * bend * Mth.cos(twist);
-            float nsz = nz + 0.14f * bend * Mth.sin(twist);
-            beam(x, y, z, nx, ny, nz, 0.014f, 0, color, power, power);
-            beam(sx, y, sz, nsx, ny, nsz, 0.007f, 0, color, power * 0.55f, power * 0.55f);
+            float nx = ax * (1 - t) + uz * 0.17f * bend;
+            float ny = ay * (1 - t) + sign * 0.18f * bend;
+            float nz = az * (1 - t) - ux * 0.17f * bend;
+            float twist = 5 * t - phase;
+            float sweep = 0.14f * bend * Mth.cos(twist);
+            float nsx = nx + uz * sweep;
+            float nsy = ny + sign * 0.14f * bend * Mth.sin(twist);
+            float nsz = nz - ux * sweep;
+            strand(x, y, z, nx, ny, nz, 0.014f, color, power);
+            strand(sx, sy, sz, nsx, nsy, nsz, 0.007f, color, power * 0.55f);
             x = nx;
             y = ny;
             z = nz;
             sx = nsx;
+            sy = nsy;
             sz = nsz;
         }
         glow(x, y, z, 0.12f, 0.14f, color, power * 0.62f);
         glow(x, y, z, 0.045f, 0.054f, 0xfffcf1, power);
+    }
+
+    /** Keep the ribbon perpendicular to each segment as seen through the front window. */
+    private void strand(float x, float y, float z, float nx, float ny, float nz, float width, int color, float power) {
+        float dx = ny - y, dy = x - nx;
+        float scale = width / Math.max(0.001f, Mth.sqrt(dx * dx + dy * dy));
+        beam(x, y, z, nx, ny, nz, dx * scale, dy * scale, color, power, power);
     }
 
     /** Sweep just the moving section of the front half-ring. Its leading edge stops short of the glass. */

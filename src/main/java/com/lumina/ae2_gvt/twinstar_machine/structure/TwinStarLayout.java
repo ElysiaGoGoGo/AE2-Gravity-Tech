@@ -4,9 +4,9 @@ package com.lumina.ae2_gvt.twinstar_machine.structure;
 public final class TwinStarLayout {
     static final String[][] LAYERS = {
             {"-aaa-", "aaaaa", "aaKaa", "aaaaa", "-aCa-"},
-            {"-ppp-", "a...a", "d.h.d", "a...a", "-ggg-"},
-            {"RRRRR", "R...R", "c...c", "R...R", "-ggg-"},
-            {"-ooo-", "b...b", "D.w.D", "b...b", "-ggg-"},
+            {"-ppp-", "a...a", "d...d", "a...a", "-ggg-"},
+            {"RRRRR", "R...R", "ch.wc", "R...R", "-ggg-"},
+            {"-ooo-", "b...b", "D...D", "b...b", "-ggg-"},
             {"-bbb-", "bbbbb", "bbKbb", "bbbbb", "-bbb-"}
     };
 
